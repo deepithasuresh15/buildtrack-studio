@@ -14,7 +14,7 @@ export default function Copilot({project,api}){
  {error&&<div className="error" role="alert">{error}</div>}
  {busy&&<div className="panel" role="status">Retrieving relevant project records. Local models may take time.</div>}
  {result&&<section className="panel" aria-live="polite">
- <div className="copilot-meta"><span className="copilot-tag">{result.mode==='local-llm-rag'?'LOCAL LLM + RAG':'EVIDENCE ONLY'}</span><small>{result.retrieval}</small></div>
+ <div className="copilot-meta"><span className="copilot-tag">{result.mode==='local-llm-rag'?'LOCAL LLM + RAG':result.mode==='api-llm-rag'?'CONFIGURED API + RAG':'EVIDENCE ONLY'}</span><small>{result.retrieval}</small></div>
  <h2>Answer</h2><div className="copilot-answer">{result.answer}</div><p className="copilot-warning">{result.warning}</p>
  <h3>Sources ({result.sources.length})</h3><div className="copilot-sources">{result.sources.map(s=><article key={s.ref}><small>{s.ref} • {s.kind}</small><strong>{s.title}</strong><p>{s.excerpt}</p>{s.href&&/^https?:\/\//i.test(s.href)&&<a href={s.href} target="_blank" rel="noreferrer">Open referenced document</a>}</article>)}</div>
  </section>}

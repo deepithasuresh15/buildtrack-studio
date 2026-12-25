@@ -36,3 +36,20 @@ test('Local embedding and chat contracts, citation validation, unavailable fallb
  result=await answerQuestion('budget cost',corpus,{...env,BT_OLLAMA_URL:'https://example.invalid'});assert.equal(result.mode,'retrieval-only');
 });
 
+
+test('OpenAI-compatible provider requires explicit opt-in for remote evidence, uses indexed vectors and validates citations (mock transport only)',async()=>{
+ const corpus=[{id:'budget',kind:'financial',title:'Budget costs',text:'Recognized costs INR 1500',keywords:'budget cost'}];
+ const env={BT_AI_MODE:'openai-compatible',BT_OPENAI_BASE_URL:'https://api.example.invalid/v1',BT_EMBED_MODEL:'embedding-test',BT_CHAT_MODEL:'chat-test',BT_OPENAI_API_KEY:'fake-test-key'};
+ const calls=[];
+ const mock=async(url,init)=>{calls.push({url:String(url),headers:init.headers,body:JSON.parse(init.body)});
+   return {ok:true,json:async()=>String(url).endsWith('/embeddings')?{data:[{index:1,embedding:[1,0]},{index:0,embedding:[1,0]}]}:{choices:[{message:{content:'Recognized costs INR 1500. [S1]'}}]}};
+ };
+ let result=await answerQuestion('budget cost',corpus,env,mock);
+ assert.equal(result.mode,'retrieval-only');assert.equal(calls.length,0);
+ result=await answerQuestion('budget cost',corpus,{...env,BT_ALLOW_REMOTE_AI:'true'},mock);
+ assert.equal(result.mode,'api-llm-rag');assert.equal(result.retrieval,'hybrid / dense + lexical');
+ assert.deepEqual(calls.map(x=>x.url),['https://api.example.invalid/v1/embeddings','https://api.example.invalid/v1/chat/completions']);assert.equal(calls[0].headers.authorization,'Bearer fake-test-key');assert.equal(calls[0].body.model,'embedding-test');assert.match(calls[1].body.messages[1].content,/INR 1500/);
+ calls.length=0;
+ result=await answerQuestion('budget cost',corpus,{...env,BT_ALLOW_REMOTE_AI:'true',BT_OPENAI_BASE_URL:'http://remote.example.invalid/v1'},mock);assert.equal(result.mode,'retrieval-only');assert.equal(calls.length,0);
+});
+

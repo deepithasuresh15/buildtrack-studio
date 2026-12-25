@@ -28,3 +28,4 @@ The first browser attempts revealed label ambiguity and a test selector matching
 - Browser smoke passed using installed Windows Chrome in an isolated headless context: attendance, material purchase and cost, owner dashboard, and AI site copilot query + sources with no page errors. Screenshots are in screenshots/.
 - Live Ollama models unavailable on the laptop; no live model generation or dense embedding quality is claimed. MySQL/n8n not exercised; no real construction records used. This is a local demo, not production-certified software.
 
+- Final verification after adding explicit opt-in OpenAI-compatible API provider: Vite production build, 15/15 API tests, and Chrome smoke test all passed. API test uses in-memory mock transport (no real external network). Remote endpoint requires HTTPS, consent env toggle and environment API key; no credentials in source.
