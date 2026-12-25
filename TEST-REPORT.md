@@ -1,0 +1,30 @@
+# Verification report — 2026-12-24
+
+Environment: Node 24.24.0, Linux cloud computer. Vite production build successful (45 modules transformed). Tested SQLite demo database, not MySQL.
+
+**API integration tests:** 12 passed, 0 failed (11 named workflow subtests plus parent suite). Checks include:
+- actual production frontend served by Express, database health, valid/invalid login and protected endpoints;
+- owner all-sites access, site isolation, viewer denied writes, owner-created staff assigned only to the selected site;
+- staff attendance, duplicate and invalid worker rejection;
+- direct staff material purchases update stock and recognized cost atomically; duplicate reference rejected;
+- request → approval → PO, unauthorized/repeated approval/order rejection;
+- partial receiving, over-receipt rejection/rollback, final stock receipt;
+- exact PO/GRN/invoice match and cumulative billing limit, cost summaries;
+- nonnegative stock and durable low-stock / GRN / direct-purchase outbox events;
+- quality risk, document URL validation and revision uniqueness;
+- authenticated Socket.IO project refresh and persisted chat.
+
+**Browser smoke:** Passed in packaged headless Chromium using the actual production app. Signed in as engineer, entered attendance, entered material purchase, verified site dashboard spend, verified only own site selectable, signed in as owner, verified two accessible projects and exact site financial and attendance numbers on executive dashboard. No JavaScript page errors. Two actual screenshots in screenshots/.
+
+The first browser attempts revealed label ambiguity and a test selector matching a hidden option; explicit accessible labels and narrower selector fixed them. The system chromium executable was incomplete; packaged Chromium enabled successful verification. An earlier full suite also passed before adding staff creation. No claim of bug-free operation.
+
+**Not verified:** Windows/VS Code, optional live MySQL adapter, live n8n webhook receiver, production concurrency/security/load, file uploads, Ollama integration. See README limitations. No actual site data used or deployed.
+
+## Local Windows verification - 25 December 2026
+- Node v24.21.0, npm 11.19.0, Python 3.9.0, Git and VS Code 1.149.1 verified on Windows.
+- npm ci: 133 packages installed, npm audit reported zero vulnerabilities at install time.
+- Vite production build passed (46 modules).
+- npm test: 14/14 passing, including site authorization, transaction workflows, retrieval, pasted document chunks, unknown questions, mock local embedding/chat API contract, missing/invalid citations, and external model endpoint rejection.
+- Browser smoke passed using installed Windows Chrome in an isolated headless context: attendance, material purchase and cost, owner dashboard, and AI site copilot query + sources with no page errors. Screenshots are in screenshots/.
+- Live Ollama models unavailable on the laptop; no live model generation or dense embedding quality is claimed. MySQL/n8n not exercised; no real construction records used. This is a local demo, not production-certified software.
+
