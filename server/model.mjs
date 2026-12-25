@@ -4,6 +4,17 @@ export const kinds=['projects','workforce','attendance','tasks','milestones','dp
 export const safeNumber=(v,label='Amount')=>{if(v===''||v===null||v===undefined||!Number.isFinite(Number(v))||Number(v)<0)throw error(400,label+' must be a nonnegative number');return Number(v)};
 export const error=(status,message)=>Object.assign(new Error(message),{status});
 export function requireText(v,label){if(typeof v!=='string'||!v.trim()||v.length>1000)throw error(400,label+' required (max 1000 characters)');return v.trim()}
+export function materialText(value,label,max){
+ if(typeof value!=='string')throw error(400,label+' is required');
+ const result=value.normalize('NFKC').trim().replace(/\s+/g,' ');
+ if(!result||result.length>max||/[\p{C}]/u.test(result))throw error(400,label+' must contain 1–'+max+' printable characters');
+ return result;
+}
+export const materialNameKey=v=>String(v||'').normalize('NFKC').trim().replace(/\s+/g,' ').toLowerCase();
+export const isLowStock=m=>m.reorderConfigured!==false&&Number(m.stock)<=Number(m.reorder);
+export async function ensureUniqueMaterial(db,p,name){
+ if((await list(db,p,'materials')).some(m=>materialNameKey(m.name)===materialNameKey(name)))throw error(409,'Material already exists on this site. Select the existing catalog entry.');
+}
 export const day=()=>new Date().toISOString().slice(0,10);
 const now=()=>new Date().toISOString();
 export const unpack=r=>r?{...JSON.parse(r.body),id:r.id,projectId:r.project_id,kind:r.kind,createdAt:r.created_at}:null;

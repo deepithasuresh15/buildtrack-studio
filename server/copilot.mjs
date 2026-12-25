@@ -1,4 +1,4 @@
-import {list,day,error} from './model.mjs';
+import {list,day,error,isLowStock} from './model.mjs';
 const sum=(rows,key)=>rows.reduce((s,r)=>s+Number(r[key]||0),0);
 const amt=x=>Number(x).toLocaleString('en-IN',{maximumFractionDigits:2});
 const cap=x=>Math.min(100,Math.max(0,Math.round(x)));
@@ -11,7 +11,7 @@ const safeText=s=>String(s).replace(/[\u0000-\u001f]/g,' ').slice(0,1500);
 export async function buildCorpus(db,p,project){
  const [dprs,docs,materials,tasks,milestones,quality,orders,invoices,purchases,expenses]=await Promise.all(['dpr','documents','materials','tasks','milestones','quality','orders','invoices','purchases','expenses'].map(k=>list(db,p,k)));
  const recognized=sum(invoices,'total')+sum(expenses,'amount'), materialSpend=sum(invoices,'total')+sum(purchases,'total'), committed=sum(orders,'total');
- const overdue=[...tasks,...milestones].filter(r=>r.status!=='done'&&r.due<day()), low=materials.filter(r=>r.stock<=r.reorder), issues=quality.filter(r=>r.status==='open'), pending=orders.filter(r=>r.status!=='received');
+ const overdue=[...tasks,...milestones].filter(r=>r.status!=='done'&&r.due<day()), low=materials.filter(isLowStock), issues=quality.filter(r=>r.status==='open'), pending=orders.filter(r=>r.status!=='received');
  const rows=[];
  const add=(id,kind,title,text,keywords='',href)=>rows.push({id,kind,title:safeText(title),text:safeText(text),keywords, ...(href?{href}:{})});
  add('budget','financial summary','Budget and cost summary',`Recognized costs INR ${amt(recognized)} of INR ${amt(project.budget)} budget. Remaining budget INR ${amt(project.budget-recognized)}. Material spend INR ${amt(materialSpend)}. Purchase order commitments INR ${amt(committed)} (not additional recognized costs). Budget utilization ${project.budget?Math.round(recognized/project.budget*100):'undefined'}%.`,aliases.budget);
@@ -31,7 +31,7 @@ export async function buildCorpus(db,p,project){
    if(i+750>=full.length)break;
   }
  }
- for(const r of materials.slice(0,100))add('material:'+r.id,'inventory',r.name,`Stock ${r.stock} ${r.unit}; reorder level ${r.reorder}. ${r.stock<=r.reorder?'At or below reorder level':'Above reorder level'}.`,aliases.stock);
+ for(const r of materials.slice(0,100))add('material:'+r.id,'inventory',r.name,`Stock ${r.stock} ${r.unit}; reorder level ${r.reorderConfigured===false?'not configured':r.reorder}. ${r.reorderConfigured===false?'Catalog entry: no reorder alert configured':isLowStock(r)?'At or below reorder level':'Above reorder level'}.`,aliases.stock);
  for(const r of purchases.slice(0,50))add('purchase:'+r.id,'purchase','Purchase '+r.reference,`${materials.find(m=>m.id===r.materialId)?.name||'Material'}: ${r.quantity} units at INR ${amt(r.unitPrice)}; cost INR ${amt(r.total)} on ${r.date}.`,'material procurement spend purchase cost');
  for(const r of expenses.slice(0,50))add('expense:'+r.id,'expense',r.name,`INR ${amt(r.amount)} on ${r.date}.`,'budget spending expense cost');
  for(const r of [...tasks,...milestones].slice(0,100))add('work:'+r.id,'schedule',r.name,`Due ${r.due}; status ${r.status}.`,aliases.schedule);
