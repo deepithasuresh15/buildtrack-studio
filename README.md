@@ -34,7 +34,7 @@ All screenshots were captured from the working app in a separate synthetic test 
 | Frontend | React, Vite, responsive CSS, SVG data visualization |
 | API | Node.js, Express, REST |
 | Data | SQLite via Node's built-in SQLite module; optional MySQL adapter |
-| Security | JWT authentication, bcrypt password hashing, server-side project and role authorization |
+| Security | JWT authentication, bcrypt password hashing, rate-limited registration/login, bidirectional workspace and project-scoped role authorization |
 | Realtime | Socket.IO, project-scoped refresh events |
 | AI / retrieval | Text chunking, BM25-style lexical retrieval, optional dense embeddings and local/compatible model generation |
 | Tests | Node test runner, Playwright with Chrome/Chromium |
@@ -98,7 +98,17 @@ Use **Explore demo** on the login page to choose a role, then sign in. These acc
 
 Default demo password: `BuildTrackDemo!2027`
 
-The SQLite demonstration data is created locally on first startup. Public self-registration is disabled; authorized owners create staff accounts and assign project roles.
+The SQLite demonstration data is created locally on first startup. **Create account** now registers a local owner account in an isolated workspace.
+
+## Create your own local account
+
+![BuildTrack registration form](docs/preview/signup.png)
+
+1. Choose **Create account** on the access screen. Enter your name, email, and a new unique password (at least 12 characters, at most 72 UTF-8 bytes). Confirm the password and click **Create my workspace**.
+2. You are signed into a new workspace with no demo or other users' sites. Click **Create your first project**, then enter the site details.
+3. Use Manage staff access to create staff accounts and assign only your own sites. Sign out and use your email/password under Login later. Accounts and records persist in the local SQLite database.
+
+Registered owners have administrative rights only within their own workspace, not over demo sites or other registered accounts. Existing demo credentials and assigned staff roles stay available. Workspace membership is enforced server-side for listings, record reads and writes, dashboard, copilot and Socket.IO rooms. New-account passwords are bcrypt hashes; JWT sessions expire after eight hours, and login/registration attempts are rate-limited. Do not reuse a password from another service. This local prototype does not verify email addresses or provide password recovery, and should not be hosted publicly without security hardening. In non-demo mode self-registration is disabled unless the operator explicitly sets ALLOW_SIGNUP=true. New private workspaces cannot use remotely hosted AI providers or the shared legacy n8n webhook by default; offline and local-model functionality remain available.
 
 ## Try a complete workflow
 

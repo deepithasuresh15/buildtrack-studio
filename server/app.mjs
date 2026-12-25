@@ -9,6 +9,7 @@ import {buildCorpus,answerQuestion} from './copilot.mjs';
 import {kinds,error,requireText,safeNumber,add,get,update,found,list,event,seed,day,materialText,ensureUniqueMaterial,isLowStock} from './model.mjs';
 import path from 'node:path';
 import fs from 'node:fs';
+import {normalizeEmail,accountName,validPassword,workspaceUser,workspaceAccounts,limiter} from './accounts.mjs';
 const roles=['admin','manager','engineer','finance','viewer'];
 const perms={admin:kinds,manager:kinds.filter(k=>!['invoices','expenses'].includes(k)),engineer:['attendance','tasks','dpr','requests','quality','messages','media','documents','purchases','expenses'],finance:['invoices','expenses','messages','purchases'],viewer:[]};
 const fields={projects:['name','location','budget','start','end','status'],workforce:['name','trade','dailyRate'],attendance:['workerId','date','status'],tasks:['name','owner','due','status'],milestones:['name','due','status'],dpr:['date','summary','workers','progress'],materials:['name','unit','stock','reorder'],requests:['materialId','quantity','reason'],vendors:['name','email'],orders:['requestId','vendorId','unitPrice'],receipts:['orderId','quantity','reference'],invoices:['orderId','quantity','unitPrice','reference'],purchases:['materialId','quantity','unitPrice','vendor','reference','date'],expenses:['name','amount','date'],quality:['name','severity','status'],contracts:['name','vendor','value','status'],documents:['name','revision','url','description','textContent'],messages:['text'],media:['name','url','description']};
@@ -27,30 +28,65 @@ export async function start({env=process.env,port=Number(env.PORT||5000)}={}){
  if(demo)await seed(db,env.DEMO_PASSWORD||'BuildTrackDemo!2027');
  else {if(!env.JWT_SECRET||env.JWT_SECRET.length<32)throw Error('Non-demo mode requires JWT_SECRET of at least 32 characters');if(!(await db.one('SELECT id FROM users LIMIT 1'))){if(!env.OWNER_EMAIL||!env.OWNER_PASSWORD||env.OWNER_PASSWORD.length<12)throw Error('Set OWNER_EMAIL and OWNER_PASSWORD (12+ characters) to initialize an empty non-demo database');await db.run('INSERT INTO users VALUES (?,?,?,?,?,?)',[randomUUID(),env.OWNER_EMAIL.toLowerCase(),'Owner',await bcrypt.hash(env.OWNER_PASSWORD,12),'admin',JSON.stringify(['*'])])}}
  const app=express();app.disable('x-powered-by');app.use(express.json({limit:'100kb'}));const server=createServer(app);const io=new Server(server);
- const safeUser=u=>({id:u.id,name:u.name,email:u.email,role:u.role,projects:JSON.parse(u.projects)});
- async function userFrom(token){try{const claims=jwt.verify(token,secret,{algorithms:['HS256']});const u=await db.one('SELECT * FROM users WHERE id=?',[claims.sub]);if(!u)throw Error();return safeUser(u)}catch{throw error(401,'Please sign in again')}}
- const allowed=(u,p)=>u.projects.includes('*')||u.projects.includes(p);
+ const safeUser=u=>workspaceUser(db,u);
+ async function userFrom(token){try{const claims=jwt.verify(token,secret,{algorithms:['HS256']});const u=await db.one('SELECT * FROM users WHERE id=?',[claims.sub]);if(!u)throw Error();return await safeUser(u)}catch{throw error(401,'Please sign in again')}}
+ const allowed=(u,p)=>u.projects.includes(p);
  const auth=(req,res,next)=>db.serial(()=>userFrom((req.headers.authorization||'').replace(/^Bearer /,''))).then(u=>{req.user=u;next()},next);
  const wrap=fn=>(req,res,next)=>db.serial(()=>fn(req,res)).catch(next);
  const write=(u,k)=>{if(!perms[u.role]?.includes(k))throw error(403,'You do not have permission to modify this module')};
  async function requireProject(u,p){if(!allowed(u,p))throw error(403,'Project access denied');return found(db,p,'projects',p)}
  function audit(p,u,action,record){return event(db,p,'AUDIT',{actor:u.email,action,recordId:record?.id,kind:record?.kind})}
  function push(p){io.to(p).emit('refresh',{projectId:p})}
- const failures=new Map();
- app.get('/api/health',wrap(async(req,res)=>{await db.one('SELECT 1 AS ok');res.json({ok:true,db:db.isMySQL?'mysql':'sqlite',demo})}));
- app.post('/api/login',wrap(async(req,res)=>{const email=String(req.body.email||'').toLowerCase();const key=req.ip+':'+email;const fail=failures.get(key);if(fail&&fail.count>=8&&Date.now()-fail.time<600000)throw error(429,'Too many attempts; try later');const u=await db.one('SELECT * FROM users WHERE email=?',[email]);if(!u||typeof req.body.password!=='string'||!(await bcrypt.compare(req.body.password,u.password))){failures.set(key,{count:(fail&&Date.now()-fail.time<600000?fail.count:0)+1,time:Date.now()});throw error(401,'Invalid email or password')}failures.delete(key);res.json({user:safeUser(u),token:jwt.sign({sub:u.id},secret,{expiresIn:'8h',algorithm:'HS256'})})}));
+ const signupEnabled=demo||env.ALLOW_SIGNUP==='true';
+ const loginIp=limiter({max:100,windowMs:600000}),loginAccount=limiter({max:8,windowMs:600000}), signupIp=limiter({max:8,windowMs:600000});
+ const dummyHash=await bcrypt.hash(randomBytes(24).toString('hex'),12);
+ const session=async u=>({user:await safeUser(u),token:jwt.sign({sub:u.id},secret,{expiresIn:'8h',algorithm:'HS256'})});
+ app.get('/api/health',wrap(async(req,res)=>{await db.one('SELECT 1 AS ok');res.json({ok:true,db:db.isMySQL?'mysql':'sqlite',demo,signup:signupEnabled,authVersion:2})}));
+ app.post('/api/register',wrap(async(req,res)=>{
+  if(!signupEnabled)throw error(403,'Registration is disabled; contact the workspace owner');
+  signupIp.take(req.ip);
+  const body=req.body||{};
+  if(Object.keys(body).some(k=>!['name','email','password'].includes(k)))throw error(400,'Registration accepts name, email and password only');
+  const name=accountName(body.name),email=normalizeEmail(body.email),password=validPassword(body.password);
+  if(email.endsWith('@buildtrack.local'))throw error(400,'Choose your own email address; this domain is reserved for demo users');
+  if(await db.one('SELECT id FROM users WHERE email=?',[email]))throw error(409,'Unable to create account with this email. Sign in if you already have an account.');
+  const id=randomUUID(),workspace=randomUUID(),hash=await bcrypt.hash(password,12);
+  await db.tx(async()=>{await db.run('INSERT INTO users VALUES (?,?,?,?,?,?)',[id,email,name,hash,'admin',JSON.stringify(['*'])]);await db.run('INSERT INTO account_workspaces VALUES (?,?)',[id,workspace])});
+  res.status(201).json(await session(await db.one('SELECT * FROM users WHERE id=?',[id])));
+ }));
+ app.post('/api/login',wrap(async(req,res)=>{
+  loginIp.take(req.ip);const body=req.body||{},email=String(body.email||'').trim().toLowerCase();
+  if(email.length>180||typeof body.password!=='string'||Buffer.byteLength(body.password,'utf8')>72)throw error(401,'Invalid email or password');
+  const key=req.ip+':'+email;loginAccount.take(key);
+  const u=await db.one('SELECT * FROM users WHERE email=?',[email]);
+  const matches=await bcrypt.compare(body.password,u?.password||dummyHash);
+  if(!u||!matches)throw error(401,'Invalid email or password');
+  loginAccount.clear(key);res.json(await session(u))
+ }));
  app.get('/api/me',auth,(req,res)=>res.json(req.user));
- app.get('/api/users',auth,wrap(async(req,res)=>{if(req.user.role!=='admin')throw error(403,'Owner only');res.json((await db.all('SELECT * FROM users')).map(safeUser))}));
- app.post('/api/users',auth,wrap(async(req,res)=>{if(req.user.role!=='admin')throw error(403,'Owner only');const {name,email,password,role,projectIds}=req.body;const normalized=requireText(email,'Email').toLowerCase();if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized)||normalized.length>180)throw error(400,'Invalid email');if(typeof password!=='string'||password.length<12||password.length>72)throw error(400,'Password must be 12–72 characters');if(!roles.includes(role)||role==='admin')throw error(400,'Choose an assigned staff role');if(!Array.isArray(projectIds)||!projectIds.length||projectIds.length>30||typeof projectIds[0]!=='string')throw error(400,'Assign at least one project');for(const p of projectIds)await requireProject(req.user,p);if(await db.one('SELECT id FROM users WHERE email=?',[normalized]))throw error(409,'Email already in use');const id=randomUUID();await db.run('INSERT INTO users VALUES (?,?,?,?,?,?)',[id,normalized,requireText(name,'Name'),await bcrypt.hash(password,12),role,JSON.stringify([...new Set(projectIds)])]);res.status(201).json(safeUser(await db.one('SELECT * FROM users WHERE id=?',[id])))}));
+ app.get('/api/users',auth,wrap(async(req,res)=>{if(req.user.role!=='admin')throw error(403,'Owner only');res.json(await workspaceAccounts(db,req.user.workspaceId))}));
+ app.post('/api/users',auth,wrap(async(req,res)=>{
+  if(req.user.role!=='admin')throw error(403,'Workspace owner only');
+  const {name,email,password,role,projectIds}=req.body||{};
+  const normalized=normalizeEmail(email),displayName=accountName(name);validPassword(password);
+  if(!roles.includes(role)||role==='admin')throw error(400,'Choose an assigned staff role');
+  if(!Array.isArray(projectIds)||!projectIds.length||projectIds.length>30||projectIds.some(p=>typeof p!=='string'))throw error(400,'Assign at least one project');
+  for(const p of projectIds)await requireProject(req.user,p);
+  if(await db.one('SELECT id FROM users WHERE email=?',[normalized]))throw error(409,'Email already in use');
+  const id=randomUUID(),hash=await bcrypt.hash(password,12);
+  await db.tx(async()=>{await db.run('INSERT INTO users VALUES (?,?,?,?,?,?)',[id,normalized,displayName,hash,role,JSON.stringify([...new Set(projectIds)])]);if(req.user.workspaceId)await db.run('INSERT INTO account_workspaces VALUES (?,?)',[id,req.user.workspaceId])});
+  res.status(201).json(await safeUser(await db.one('SELECT * FROM users WHERE id=?',[id])));
+ }));
  app.get('/api/projects',auth,wrap(async(req,res)=>{const rows=await db.all("SELECT * FROM records WHERE kind='projects' ORDER BY created_at");res.json(rows.filter(r=>allowed(req.user,r.project_id)).map(r=>({...JSON.parse(r.body),id:r.id,projectId:r.project_id})))}));
- app.post('/api/projects',auth,wrap(async(req,res)=>{if(req.user.role!=='admin')throw error(403,'Only administrators create projects');const id=randomUUID();const row=await db.tx(async()=>{const p=await add(db,id,'projects',validate('projects',req.body),id);await audit(id,req.user,'create',p);return p});res.status(201).json(row)}));
+ app.post('/api/projects',auth,wrap(async(req,res)=>{if(req.user.role!=='admin')throw error(403,'Only administrators create projects');const id=randomUUID();const row=await db.tx(async()=>{const p=await add(db,id,'projects',validate('projects',req.body),id);if(req.user.workspaceId)await db.run('INSERT INTO project_workspaces VALUES (?,?)',[id,req.user.workspaceId]);await audit(id,req.user,'create',p);return p});res.status(201).json(row)}));
  app.post('/api/copilot/:p',auth,async(req,res,next)=>{
   try{
    const question=req.body.question;
    if(typeof question!=='string'||!question.trim()||question.length>500)throw error(400,'Question must contain 1–500 characters');
    const p=req.params.p;
    const corpus=await db.serial(async()=>buildCorpus(db,p,await requireProject(req.user,p)));
-   res.json(await answerQuestion(question,corpus,env));
+   const modelEnv=req.user.workspaceId?{...env,BT_ALLOW_REMOTE_AI:'false'}:env;
+   res.json(await answerQuestion(question,corpus,modelEnv));
   }catch(e){next(e)}
  });
  // A catalog-only entry permits authorized site record writers to select new materials
@@ -93,6 +129,6 @@ export async function start({env=process.env,port=Number(env.PORT||5000)}={}){
  app.use('/api',(req,res)=>res.status(404).json({error:'Endpoint not found'}));
  const dist=path.resolve('dist');if(fs.existsSync(dist)){app.use(express.static(dist));app.get(/.*/,(req,res)=>res.sendFile(path.join(dist,'index.html')))}
  app.use((e,req,res,next)=>{if(!e.status)console.error(e.message);res.status(e.status||500).json({error:e.status?e.message:'Unexpected server error'})});
- let eventTimer;if(env.N8N_WEBHOOK_URL){const url=new URL(env.N8N_WEBHOOK_URL);if(!['http:','https:'].includes(url.protocol))throw Error('Invalid N8N_WEBHOOK_URL');eventTimer=setInterval(()=>db.serial(async()=>{const rows=await db.all("SELECT * FROM events WHERE status='pending' AND kind<>'AUDIT' LIMIT 10");for(const r of rows){try{const result=await fetch(url,{method:'POST',headers:{'content-type':'application/json',...(env.N8N_WEBHOOK_SECRET?{'x-buildtrack-secret':env.N8N_WEBHOOK_SECRET}:{})},body:JSON.stringify({...r,body:JSON.parse(r.body)}),signal:AbortSignal.timeout(3000)});if(result.ok)await db.run("UPDATE events SET status='sent' WHERE id=?",[r.id])}catch{}}}).catch(console.error),10000);eventTimer.unref()}
+ let eventTimer;if(env.N8N_WEBHOOK_URL){const url=new URL(env.N8N_WEBHOOK_URL);if(!['http:','https:'].includes(url.protocol))throw Error('Invalid N8N_WEBHOOK_URL');eventTimer=setInterval(()=>db.serial(async()=>{const rows=await db.all("SELECT e.* FROM events e LEFT JOIN project_workspaces w ON e.project_id=w.project_id WHERE e.status='pending' AND e.kind<>'AUDIT' AND w.project_id IS NULL LIMIT 10");for(const r of rows){try{const result=await fetch(url,{method:'POST',headers:{'content-type':'application/json',...(env.N8N_WEBHOOK_SECRET?{'x-buildtrack-secret':env.N8N_WEBHOOK_SECRET}:{})},body:JSON.stringify({...r,body:JSON.parse(r.body)}),signal:AbortSignal.timeout(3000)});if(result.ok)await db.run("UPDATE events SET status='sent' WHERE id=?",[r.id])}catch{}}}).catch(console.error),10000);eventTimer.unref()}
  await new Promise(resolve=>server.listen(port,'127.0.0.1',resolve));return {server,db,port:server.address().port,close:async()=>{clearInterval(eventTimer);await new Promise(resolve=>io.close(resolve));await db.close()}};
 }

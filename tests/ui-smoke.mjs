@@ -12,8 +12,39 @@ try{
  await page.getByRole('button',{name:/Explore demo/}).waitFor();
  fs.mkdirSync('screenshots',{recursive:true});await page.screenshot({path:'screenshots/login.png',fullPage:true});
  await page.getByRole('button',{name:'Need an account or access?'}).click();
- await page.getByText('Public registration is disabled.',{exact:false}).waitFor();
+ await page.getByText('Create your own workspace using Create account',{exact:false}).waitFor();
  await page.getByRole('button',{name:'Need an account or access?'}).click();
+ await page.getByRole('button',{name:'Create account',exact:true}).click();
+ await page.getByRole('heading',{name:'Create your workspace'}).waitFor();
+ await page.screenshot({path:'screenshots/signup.png',fullPage:true});
+ await page.getByLabel('Full name').fill('Synthetic Owner');
+ await page.getByLabel('Email address').fill('owner-ui@example.invalid');
+ await page.getByLabel('Password',{exact:true}).fill('Synthetic-ui-password!123');
+ await page.getByLabel('Confirm password').fill('wrong-but-long-password');
+ await page.getByRole('button',{name:'Create my workspace'}).click();
+ await page.getByText('Passwords do not match.').waitFor();
+ await page.getByLabel('Confirm password').fill('Synthetic-ui-password!123');
+ await page.getByRole('button',{name:'Create my workspace'}).click();
+ await page.getByRole('heading',{name:'Start your first project'}).waitFor();
+ assert.equal(await page.locator('select[aria-label="Project"] option').count(),0);
+ await page.screenshot({path:'screenshots/signup-workspace.png',fullPage:true});
+ await page.getByRole('button',{name:'Create your first project'}).click();
+ await page.getByLabel('Project name').fill('Synthetic private site');
+ await page.getByLabel('Location',{exact:true}).fill('Fictional location');
+ await page.getByLabel(/Budget/).fill('50000');
+ await page.getByLabel('Start',{exact:true}).fill('2027-01-01');
+ await page.getByLabel('End',{exact:true}).fill('2027-05-31');
+ await page.getByRole('button',{name:'Create project',exact:true}).click();
+ await page.getByText('Saved successfully').waitFor();
+ await page.locator('select[aria-label="Project"] option').filter({hasText:'Synthetic private site'}).waitFor({state:'attached'});
+ assert.equal(await page.locator('select[aria-label="Project"] option').count(),1);
+ await page.getByRole('button',{name:'Sign out'}).click();
+ await page.getByLabel('Email address').fill('owner-ui@example.invalid');
+ await page.getByLabel('Password',{exact:true}).fill('Synthetic-ui-password!123');
+ await page.getByRole('button',{name:'Sign in',exact:true}).click();
+ await page.locator('select[aria-label="Project"] option').filter({hasText:'Synthetic private site'}).waitFor({state:'attached'});
+ assert.equal(await page.locator('select[aria-label="Project"] option').count(),1);
+ await page.getByRole('button',{name:'Sign out'}).click();
  await page.getByRole('button',{name:/Explore demo/}).click();await page.getByLabel('Demo workspace role').selectOption('engineer');await page.getByRole('button',{name:/Use demo credentials/}).click();
  assert.equal(await page.getByLabel('Email address').inputValue(),'engineer@buildtrack.local');
  await page.getByRole('button',{name:'Sign in',exact:true}).click();
@@ -72,11 +103,12 @@ try{
  try{
   mobile.on('pageerror',e=>errors.push(e.message));await mobile.goto('http://127.0.0.1:'+server.port);
   await mobile.getByRole('button',{name:/Explore demo/}).waitFor();await mobile.screenshot({path:'screenshots/login-mobile.png',fullPage:true});
+  await mobile.getByRole('button',{name:'Create account',exact:true}).click();await mobile.getByRole('heading',{name:'Create your workspace'}).waitFor();await mobile.screenshot({path:'screenshots/signup-mobile.png',fullPage:true});assert.ok(await mobile.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1));await mobile.getByRole('button',{name:/Login/}).click();
   assert.ok(await mobile.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1));
   await mobile.getByLabel('Email address').fill('engineer@buildtrack.local');await mobile.getByLabel('Password',{exact:true}).fill('BuildTrackDemo!2027');await mobile.getByRole('button',{name:'Sign in',exact:true}).click();
   await mobile.getByRole('heading',{name:'Site overview'}).waitFor();await mobile.getByText('Site performance').waitFor();
   assert.ok(await mobile.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1));await mobile.screenshot({path:'screenshots/site-mobile.png',fullPage:true});
   await mobile.getByRole('button',{name:'Open navigation'}).click();await mobile.getByRole('button',{name:'Attendance',exact:true}).click();await mobile.getByRole('heading',{name:'Attendance records'}).waitFor();await mobile.getByRole('button',{name:'Open navigation'}).click();await mobile.getByRole('button',{name:'Material requests',exact:true}).click();await mobile.getByRole('combobox',{name:'Material',exact:true}).fill('sand');await mobile.getByRole('option',{name:/M-sand/}).waitFor();assert.ok(await mobile.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1));await mobile.getByRole('combobox',{name:'Material',exact:true}).press('Escape');
  }finally{await mobile.close()}
- assert.deepEqual(errors,[]);console.log('Browser UI smoke passed: redesigned login, demo role selector, account access guidance, engineer workflows, owner portfolio, AI copilot, material catalog/custom units/duplicate checks, PO/GRN/invoice material search, mobile navigation, no page errors.');
+ assert.deepEqual(errors,[]);console.log('Browser UI smoke passed: redesigned login, demo role selector, registration, password confirmation, empty private workspace, creating a private site and relogin, engineer workflows, owner portfolio, AI copilot, material catalog/custom units/duplicate checks, PO/GRN/invoice material search, mobile navigation, no page errors.');
 }finally{await browser.close();await server.close()}

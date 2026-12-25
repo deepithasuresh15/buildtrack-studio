@@ -28,3 +28,6 @@
 @media(max-width:360px){.risk-body{grid-template-columns:1fr}.risk-body .metric-dial{justify-self:center}.workflow-shortcuts{grid-template-columns:1fr}.hero-budget>div:last-child strong{font-size:19px}.auth-scene-wrap,.building-scene{height:135px;max-height:135px}}
 
 .auth-tabs button:not(.selected){border-color:transparent}.auth-tabs button:not(.selected):hover:not(:disabled){border-color:#426783}
+
+/* Account registration keeps the Studio visual system and fits smaller screens. */
+.auth-tabs{flex-wrap:wrap}.signup-form{gap:12px}.signup-form .auth-note{line-height:1.55}.workspace-welcome{padding:30px;max-width:720px;background:linear-gradient(135deg,#17283b,#111925);border:1px solid #3c5874}.workspace-welcome h2{font-size:1.6rem;margin:12px 0}.workspace-welcome p{line-height:1.7;max-width:560px;color:#bdcfe3;margin-bottom:20px}

@@ -12,6 +12,9 @@ export async function openDB(env=process.env){
  await run('CREATE TABLE IF NOT EXISTS users (id VARCHAR(64) PRIMARY KEY, email VARCHAR(180) UNIQUE NOT NULL, name VARCHAR(120) NOT NULL, password VARCHAR(255) NOT NULL, role VARCHAR(30) NOT NULL, projects TEXT NOT NULL)');
  await run('CREATE TABLE IF NOT EXISTS records (id VARCHAR(64) PRIMARY KEY, project_id VARCHAR(64) NOT NULL, kind VARCHAR(40) NOT NULL, body TEXT NOT NULL, created_at VARCHAR(30) NOT NULL)');
  await run('CREATE TABLE IF NOT EXISTS events (id VARCHAR(64) PRIMARY KEY, project_id VARCHAR(64) NOT NULL, kind VARCHAR(40) NOT NULL, body TEXT NOT NULL, created_at VARCHAR(30) NOT NULL, status VARCHAR(20) NOT NULL)');
+ // Additive ownership mapping: absence means legacy/demo workspace.
+ await run('CREATE TABLE IF NOT EXISTS account_workspaces (user_id VARCHAR(64) PRIMARY KEY, workspace_id VARCHAR(64) NOT NULL)');
+ await run('CREATE TABLE IF NOT EXISTS project_workspaces (project_id VARCHAR(64) PRIMARY KEY, workspace_id VARCHAR(64) NOT NULL)');
  // Serialize all API work on the single connection to isolate transactions and reads.
  let queue=Promise.resolve();
  db.serial=fn=>{const p=queue.then(fn);queue=p.catch(()=>{});return p};

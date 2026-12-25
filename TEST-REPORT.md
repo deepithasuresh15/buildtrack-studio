@@ -6,20 +6,20 @@ This report covers the verified portfolio demo and tests, not production certifi
 
 - Windows, Node.js 24, npm; standalone SQLite demo.
 - Vite production build: passed.
-- Node API/integration tests: **16 passed, 0 failed**.
+- Node API/integration tests: **19 passed, 0 failed**.
 - Playwright desktop and mobile Chrome smoke: passed with no recorded JavaScript page errors.
 - Live local app was also checked after the final backend restart: login, site overview, material search, and validation of the catalog route without creating data.
 
 ## Tested workflows
 
-- JWT authentication, owner and project-scoped staff permissions, viewer read-only enforcement, account creation.
+- JWT authentication, owner and project-scoped staff permissions, viewer read-only enforcement, self-registration, password hashing and duplicate/invalid input handling, throttling, two-way isolation, staff scoping, local persistence across restart.
 - Attendance validation and duplicate prevention.
 - Authorized searchable material catalog creation, common and custom items/units, duplicate name checks, isolated site access and zero-balance behavior.
 - Material request approval, purchase order, partial and final goods receipts, excess-receipt rejection, inventory transactions and reorder alerts.
 - Direct purchases and exact supplier invoice/PO/GRN matching, cumulative billing limit, cost reporting.
 - Document revision and URL validation, site chat and project-scoped Socket.IO refresh.
 - Site copilot lexical retrieval, source citations, unknown-question handling, authorization, mocked local/compatible model API contracts and fallback on missing/invalid citations.
-- Accessible desktop and narrow-screen login, role picker, navigation, financial/operational dashboards, material dropdown and procurement flows, no horizontal overflow on tested mobile screens.
+- Accessible desktop and narrow-screen login, role picker, create-account and first-project flow, re-login, navigation, financial/operational dashboards, material dropdown and procurement flows, no horizontal overflow on tested mobile screens.
 
 ## Demo screenshot provenance
 
