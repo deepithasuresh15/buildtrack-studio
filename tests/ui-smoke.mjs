@@ -110,5 +110,24 @@ try{
   assert.ok(await mobile.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1));await mobile.screenshot({path:'screenshots/site-mobile.png',fullPage:true});
   await mobile.getByRole('button',{name:'Open navigation'}).click();await mobile.getByRole('button',{name:'Attendance',exact:true}).click();await mobile.getByRole('heading',{name:'Attendance records'}).waitFor();await mobile.getByRole('button',{name:'Open navigation'}).click();await mobile.getByRole('button',{name:'Material requests',exact:true}).click();await mobile.getByRole('combobox',{name:'Material',exact:true}).fill('sand');await mobile.getByRole('option',{name:/M-sand/}).waitFor();assert.ok(await mobile.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1));await mobile.getByRole('combobox',{name:'Material',exact:true}).press('Escape');
  }finally{await mobile.close()}
- assert.deepEqual(errors,[]);console.log('Browser UI smoke passed: redesigned login, demo role selector, registration, password confirmation, empty private workspace, creating a private site and relogin, engineer workflows, owner portfolio, AI copilot, material catalog/custom units/duplicate checks, PO/GRN/invoice material search, mobile navigation, no page errors.');
+ // Regression: access guidance must match server-capability flags even in non-demo mode.
+ for(const allowSignup of [false,true]){
+  const accessServer=await start({env:{DB_FILE:':memory:',DEMO_MODE:'false',JWT_SECRET:'x'.repeat(32),OWNER_EMAIL:'access-review@example.invalid',OWNER_PASSWORD:'Synthetic-review-1234',...(allowSignup?{ALLOW_SIGNUP:'true'}:{})},port:0});
+  let accessPage;
+  try{
+   accessPage=await browser.newPage();accessPage.on('pageerror',e=>errors.push(e.message));
+   const origin='http://127.0.0.1:'+accessServer.port;
+   await accessPage.goto(origin);
+   await accessPage.getByRole('heading',{name:'Welcome back'}).waitFor();
+   const health=await (await fetch(origin+'/api/health')).json();
+   assert.equal(health.signup,allowSignup);
+   // Wait for the page's own health request before checking the optional action.
+   if(allowSignup)await accessPage.getByRole('button',{name:'Create account',exact:true}).waitFor();
+   await accessPage.getByRole('button',{name:'Need an account or access?'}).click();
+   const help=accessPage.locator('.access-explainer');
+   if(allowSignup)await help.getByText(/Create your own workspace using Create account/).waitFor();
+   else {await help.getByText(/Self-registration is disabled/).waitFor();assert.equal(await accessPage.getByRole('button',{name:'Create account',exact:true}).count(),0);assert.ok(!(await help.innerText()).includes('Create account'))}
+  }finally{if(accessPage)await accessPage.close();await accessServer.close()}
+ }
+ assert.deepEqual(errors,[]);console.log('Browser UI smoke passed: redesigned login, demo role selector, registration, password confirmation, empty private workspace, creating a private site and relogin, engineer workflows, owner portfolio, AI copilot, material catalog/custom units/duplicate checks, PO/GRN/invoice material search, mobile navigation, registration-capability help regression, no page errors.');
 }finally{await browser.close();await server.close()}
