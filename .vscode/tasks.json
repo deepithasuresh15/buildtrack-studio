@@ -5,10 +5,34 @@
       "label": "BuildTrack: Start app",
       "type": "shell",
       "command": "npm.cmd",
-      "args": ["start"],
-      "options": {"cwd": "${workspaceFolder}"},
+      "args": [
+        "start"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
       "problemMatcher": [],
-      "presentation": {"reveal": "always", "panel": "dedicated"}
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated"
+      }
+    },
+    {
+      "args": [
+        "/c",
+        "Open-BuildTrack-in-Chrome.cmd"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "type": "shell",
+      "problemMatcher": [],
+      "label": "BuildTrack: Open in Chrome",
+      "command": "cmd.exe",
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated"
+      }
     }
   ]
 }
