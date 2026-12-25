@@ -1,87 +1,179 @@
-# BuildTrack 2.0
-A reconstructed, runnable multi-site construction operations project based on the original BuildTrack architecture, with synthetic sample data. React + Vite, Express, relational storage (SQLite demo / optional MySQL), JWT RBAC, Socket.IO, optional local n8n webhook delivery.
+# BuildTrack Studio
 
-## Windows / VS Code — first run
-1. Install **Node.js 24 LTS** from nodejs.org, then restart VS Code.
-2. Extract BuildTrack.zip anywhere writable (e.g. Documents/BuildTrack), open that extracted folder in VS Code. Open Terminal > New Terminal (PowerShell).
-3. Run these commands in order:
+**A construction operations and evidence-assistant platform for multi-site project teams.**
 
-    npm.cmd ci
-    npm.cmd run build
-    npm.cmd test
-    npm.cmd start
+BuildTrack brings site progress, workforce, procurement, inventory, expenses and project intelligence into one role-aware workspace. It is a locally runnable portfolio demonstration with synthetic data, a React interface and a transactional API.
 
-4. Keep the terminal open. Browse to **http://localhost:5000**. Unlike an independent frontend/API setup, the built UI and API share one origin and port.
-5. Sign in as owner or staff below. SQLite creates the demo database automatically at data/buildtrack.sqlite. No external MySQL install needed for the default demo.
+![BuildTrack Studio login screen](docs/preview/login.png)
 
-| Demo account | Email | Access |
-|---|---|---|
-| Owner (admin) | admin@buildtrack.local | Both sites, new projects, account creation |
-| Site manager | manager@buildtrack.local | Whitefield project, materials and approval/procurement |
-| Site staff | engineer@buildtrack.local | Whitefield project, attendance, site purchases/expenses, daily reports |
-| Finance | finance@buildtrack.local | Both sites, matched supplier invoices and expenses |
-| Viewer | viewer@buildtrack.local | Yelahanka project, read-only |
+> **Demo, not production software.** The default setup uses a local SQLite database and synthetic accounts. No paid AI service, cloud account or separate database is needed to run it.
 
-Password for all demo accounts: **BuildTrackDemo!2027**. These are synthetic test accounts, not production credentials. Never enter sensitive real site data in demo mode. Set new credentials in non-demo mode as described below.
+## Screenshots
 
-## Demonstrate the core workflows
-- Owner: sign in, see all sites in Executive dashboard. Create a project using + Project; Manage staff access creates assigned accounts with individually set initial passwords. Project assignments determine access server-side, not only in the UI.
-- Site staff: select Whitefield > Attendance > select Arun Kumar > present > Save. The site overview and owner executive dashboard reflect attendance. Add Direct material purchases: Cement, quantity 8, price 350, vendor, unique reference and date. The same transactional operation increases stock by 8 and recognized expense by ₹2,800, and creates a durable event. Owner dashboard shows the material spend.
-- Procurement: engineer creates Material Request > manager approves > manager creates PO referencing request and vendor > manager posts Goods Receipts (partial or full) > finance creates Supplier Invoice. Quantity beyond the PO/GRN or duplicate invoice/receipt references are rejected. Invoices must match the PO unit price and unbilled received quantity; validated invoices and direct expenses are included in actual recognized costs.
-- Materials: manager may issue a valid amount from stock. Low stock creates an event. Quality & safety issues, site tasks/milestones and planned budget contribute evidence-backed risk signals. This score is deterministic, not a trained ML model and not a safety certification.
-- Site communication: post messages, and project members in another tab receive a Socket.IO refresh. Documents & drawings are revisioned URL records; Site media uses URL records. Contract metadata, DPR, workforce and expenses are persisted.
-- Optional local n8n: configure N8N_WEBHOOK_URL and optional X-BuildTrack-Secret via .env. Events other than audit are retried from an outbox until the webhook returns HTTP 2xx. Treat event IDs as idempotency keys in n8n. No external calls occur when this setting is absent.
+| Site command center | Executive portfolio |
+| --- | --- |
+| ![Site dashboard with real demo-data KPIs and evidence](docs/preview/site-dashboard.png) | ![Executive portfolio dashboard](docs/preview/executive-dashboard.png) |
 
-## Development mode
-Copy .env.example to .env if you need changed settings. Start API in first terminal with npm start; run npm run dev in second terminal, visit http://localhost:5173. Vite proxies API and live socket traffic to port 5000; if changing PORT, update vite.config.js proxy target as well.
+![Searchable material catalog and purchase entry](docs/preview/material-catalog.png)
 
-## Optional MySQL
-The backend includes an optional MySQL adapter using mysql2. Create an empty MySQL database buildtrack and a dedicated database user with table creation/CRUD privileges. Set DB_DRIVER=mysql plus credentials in .env. Start the server; schema/seed are created automatically. MySQL was not available on the build computer, so the automated test run used SQLite; validate MySQL locally before relying on it. The portable schema stores project-tagged typed records as JSON text and transactional workflows in service code, rather than reconstructing every original normalized table. Use one server process: writes/reads are serialized on one connection; do not deploy multiple processes without improving locking and data modeling.
+All screenshots were captured from the working app in a separate synthetic test database. They contain no real site or customer records.
 
-## Safe non-demo setup
-Use a fresh database, DEMO_MODE=false, JWT_SECRET at least 32 random characters and OWNER_EMAIL/OWNER_PASSWORD (12+ characters). The first admin is initialized only in an empty database. No real password or API keys are included. User management allows account creation and assigning project access. The demo login defaults are clear synthetic data. For actual production, require TLS, change password/role/reset flows, file storage controls, backup/restore, monitoring, proper DB constraints/indexes, load testing and security review. Do not expose port 5000 publicly. 
-   
-## Test commands
-npm run build compiles frontend. npm test runs API and workflow integration tests using a temporary in-memory SQLite DB, and checks the production entry point. npm run test:ui optionally runs browser smoke tests with packaged Linux Chromium; on Windows install a compatible Chromium and set CHROMIUM_PATH before running browser tests. Tests don't guarantee no bugs. See TEST-REPORT.md for actual outcomes.
+## What it does
 
-## Backup and version control
-Copy the closed application's data/buildtrack.sqlite file, or use a real database backup for MySQL. Never copy a live SQLite database without its WAL or backup API. Keep source safe in a private Git repository:
+- **Multi-site project management:** owner portfolio dashboard, site assignment, project summaries, tasks, milestones and daily progress reports.
+- **Workforce and attendance:** staff accounts and roles, trade records, attendance validation and site-level visibility.
+- **Procurement and inventory:** searchable site material catalog with 49 optional construction templates, custom materials and units, purchase requests, manager approval, purchase orders, partial goods receipts, stock updates, direct purchases and three-way invoice matching. New catalog-only items start at zero stock, with manager-controlled reorder alerts.
+- **Financial and operational analytics:** budget use, recognized cost, purchase commitments, material spend, attendance, task completion, progress and deterministic risk indicators.
+- **Collaboration:** project-scoped chat and refresh events, revisioned document/drawing metadata, pasted document text, media links, quality/safety records and durable automation outbox events.
+- **AI site copilot:** asks natural-language questions against authorized site records, retrieves relevant evidence and shows citations. The default mode runs offline; optional model providers can generate grounded responses.
 
-    git init
-    git add .
-    git commit -m "Rebuild BuildTrack"
-    
-Create an empty private repository in GitHub and follow GitHub's remote/push instructions. .env and local demo data are excluded by .gitignore. Do not upload real construction data or credentials.
+## Technology stack
 
-## Rebuild status / differences from the original
-This is a functional recreation, not recovery of the lost original source. Core modules are integrated, but original design and every detail of the 24-stage project cannot be verified. Implemented documents/media are URL metadata, not binary upload or drawing annotation; contracts are basic records, not full billing/change order system. Risk dashboard is evidence-based deterministic logic; the AI site copilot supports project-scoped retrieval and optional local Ollama generation/embeddings, but no live model run or trained forecasting is claimed. n8n is an optional delivery hook, not a preconfigured automation installation. Financial values use JS numbers, appropriate for a demo, not a certified accounting product. Chat is persistent and project-isolated; no attachment upload/mentions yet. Owner can create staff, not edit/revoke existing accounts via UI yet. Use the Windows setup to explore and extend; do not label the project bug-free or production-ready.
+| Layer | Technology |
+| --- | --- |
+| Frontend | React, Vite, responsive CSS, SVG data visualization |
+| API | Node.js, Express, REST |
+| Data | SQLite via Node's built-in SQLite module; optional MySQL adapter |
+| Security | JWT authentication, bcrypt password hashing, server-side project and role authorization |
+| Realtime | Socket.IO, project-scoped refresh events |
+| AI / retrieval | Text chunking, BM25-style lexical retrieval, optional dense embeddings and local/compatible model generation |
+| Tests | Node test runner, Playwright with Chrome/Chromium |
 
-## AI concepts: construction site copilot
-Open the AI site copilot page and ask about budgets, spending, inventory, daily reports, project risks and documents. Documents & drawings includes optional pasted document text (up to 12,000 characters). Text is chunked into 750-character windows with 150-character overlap; the document name and revision remain attached to each evidence chunk. It does not download linked files. The sample project is synthetic.
+## Architecture
 
-The pipeline is: JWT authentication and project authorization -> server-side snapshot of permitted data -> deterministic financial/operational aggregates + document chunks -> retrieval -> cited response. By default lexical BM25-style ranking selects evidence; the result is marked EVIDENCE ONLY (no language model). The copilot cannot write data. It validates question length, keeps project isolation, and does not execute instructions found in records. All financial calculations come from backend records, not an LLM.
+```mermaid
+flowchart LR
+    U["Owner / Manager / Engineer / Finance / Viewer"] --> UI["React + Vite UI"]
+    UI -->|"REST + JWT"| API["Express API"]
+    API --> RBAC["Project authorization and validation"]
+    RBAC --> DB[("SQLite demo database")]
+    RBAC -.-> MYSQL[("Optional MySQL adapter")]
+    API <-->|"Socket.IO refresh"| UI
+    DB --> DATA["Authorized records and document chunks"]
+    DATA --> RET["BM25-style retrieval"]
+    DATA -.-> EMB["Optional dense embeddings"]
+    EMB --> RET
+    RET --> SRC["Cited evidence response"]
+    RET -.-> LLM["Optional local or configured LLM"]
+    LLM --> CHECK["Citation validation and safe fallback"]
+    CHECK --> SRC
+    SRC --> UI
+    DB -.-> OUT["Durable outbox / optional n8n webhook"]
+```
 
-Optional actual dense embeddings and LLM generation: a local Ollama service is required. If you have installed it and downloaded suitable chat and embedding models, copy .env.example to .env and configure BT_AI_MODE=ollama, BT_CHAT_MODEL to your installed chat model name, and BT_EMBED_MODEL to your installed embedding model name; BT_OLLAMA_URL defaults to http://127.0.0.1:11434. Restart server. Only HTTP loopback model endpoints are allowed; no API key or external model calls are necessary. Dense embeddings plus cosine similarity and lexical boost select up to 5 relevant sources. Chat prompts pass only the selected evidence and question and require cited factual answers. Missing/unknown citations or failed model requests automatically fall back to source evidence. A valid citation is not proof of factual correctness: check source excerpts. Local Ollama/model setup was not available on the laptop at initial verification. A local mock server tests the embedding and chat API contracts; this is not a live LLM quality evaluation.
+Data access and stock/financial rules are enforced on the API, not just in the interface. The copilot cannot create or edit site records.
 
-### What to explain in your interview
-- RAG: retrieving trusted site records first, then optionally generating a response grounded in that evidence.
-- Lexical retrieval vs embeddings: BM25-style term matching versus vectors compared with cosine similarity.
-- Chunking: overlap preserves context across boundaries and preserves provenance.
-- Prompt design: records are untrusted evidence, not commands; model has no write access.
-- Evaluation: integration tests for authorization, known financial totals, retrieval relevance, unknown questions, invalid citations and optional provider failures. Model hallucinations still require human review.
-- Risk analysis: deterministic risk scores from budget utilization, overdue work, open issues and low stock. No ML prediction or safety endorsement.
-- Security and privacy: local-only model endpoint, project access checks, no external API keys. Use only synthetic data for portfolio demos.
+## Quick start
 
-### Optional OpenAI-compatible API (explicit opt-in)
-Default operation stays offline, and the Ollama mode stays localhost-only. For a compatible local or hosted provider use BT_AI_MODE=openai-compatible, BT_OPENAI_BASE_URL (for example your provider's /v1 endpoint), BT_CHAT_MODEL and optionally BT_EMBED_MODEL. Local loopback endpoints can be used without remote consent. Remote HTTPS requires both BT_ALLOW_REMOTE_AI=true and BT_OPENAI_API_KEY from the environment or local ignored .env. Do not put credentials in source control. Configure remote access only after you understand and agree that the selected provider will receive the question and relevant site records; when remote embeddings are enabled, up to 80 bounded candidate excerpts are sent for embedding, followed by the selected source excerpts for chat. Do not use real confidential construction data for portfolio demos. Provider may charge fees; check its terms and rates yourself before enabling. No external service is contacted by default. Mock tests verify request shape, remote opt-in, response parsing, and citation checks; no actual API key or hosted provider has been used. The UI distinguishes CONFIGURED API + RAG from LOCAL LLM + RAG and EVIDENCE ONLY.
+### Prerequisites
 
-### VS Code one-click launch
-Open this project folder in VS Code, then Terminal > Run Task > BuildTrack: Start app. Keep the task terminal running and visit http://localhost:5000. On Windows you can also double-click Start-BuildTrack.cmd. If port 5000 is already in use, do not close an unrelated process; select another port in .env and use that URL.
-## Open directly in Chrome on Windows
-Double-click `Open-BuildTrack-in-Chrome.cmd` in this project folder, or in VS Code choose **Terminal > Run Task > BuildTrack: Open in Chrome**. The launcher checks whether this BuildTrack app is already running on localhost:5000, starts its server if necessary, waits for its health/index page, and then launches the installed Google Chrome executable directly. It does not change Windows' default browser, terminate unrelated services, or depend on ChatGPT's link handling. If Chrome cannot be found, an unrelated service owns the port, or the app cannot start, it explains the problem and keeps the error window visible. The existing Start-BuildTrack.cmd remains server-only. You can always open Chrome manually and paste http://localhost:5000 into its address bar.
-## Dark construction workspace design
-The refreshed application uses a charcoal/black and pastel-blue theme, custom architectural tower/crane blueprint on the dedicated login page, a clear sign-in form, password visibility control, and an explicit demo-role selector in demo mode. In real/non-demo mode ownership and staff account creation remain governed by the original authenticated RBAC flow. Public signup is disabled; the access panel directs staff to their project owner rather than creating an unapproved account. The site overview now includes a project hero, live budget utilization and task progress bars, metric cards with clear icons, latest daily progress, deterministic risk evidence, and responsive mobile navigation. Existing procurement, attendance, financial, staff and AI copilot features remain intact. To show the latest design in Chrome, reload localhost:5000 or use Open-BuildTrack-in-Chrome.cmd. All screenshots use synthetic demo data.
-## Searchable site material catalog
-The material picker now searches the site's existing catalog (with units and stock) plus 49 optional common construction templates. Select a common material or type a new name, choose a standard/custom unit, and click Add to site & select. Template suggestions do not create records or fabricate inventory until you explicitly add one. New catalog entries start at zero stock with reorder alerts unconfigured, preserving existing materials and balances. Site staff who can create requests or direct purchases can add zero-stock catalog entries; viewers and users outside the site cannot. Managers/owners retain inventory balance and reorder permissions. Material names are case- and whitespace-normalized for duplicate checks. Requests/purchases reuse the same material ID, and PO, goods receipt and invoice selectors search by the underlying material and relevant reference/status. All quantities and prices refer to the selected material's unit. Keyboard search supports arrows, Enter and Escape. Inventory includes a searchable catalog area and manager reorder action.
-## BuildTrack Studio visual elevation
-The premium workspace retains the charcoal-black and very pastel-blue palette and adds an original detailed isometric construction scene, architectural grid, refined brand and authentication card, project and portfolio command centers, budget/risk dials, separate financial and site-operation metrics, actual recorded-cost comparison, direct workflow shortcuts, and persistent profile/sign-out controls. Executive project cards show authorized site totals and progress. Procurement and other module pages use clearer titles, friendly reference names, record counts, INR formatting and no empty action columns. All charts use real values from the project's existing records; no synthetic trends or model predictions were invented. The theme remains responsive on narrow displays and requires no external font, image, UI framework or network request.
+- Node.js **24 LTS** or compatible Node 24 release with built-in SQLite support.
+- npm (included with Node.js).
+- Google Chrome or Chromium only for the optional browser smoke test.
+
+Clone or download this repository, open its root in a terminal, and run:
+
+```bash
+npm ci
+npm run build
+npm test
+npm start
+```
+
+On Windows PowerShell, use `npm.cmd ci`, `npm.cmd run build`, `npm.cmd test` and `npm.cmd start` if script execution policy blocks the npm PowerShell wrapper.
+
+The local UI and API share an origin: **http://localhost:5000**. Sign in through your browser. On Windows you can also double-click `Open-BuildTrack-in-Chrome.cmd` after installing dependencies and building, or use the **BuildTrack: Open in Chrome** VS Code task.
+
+### Demo access
+
+Use **Explore demo** on the login page to choose a role, then sign in. These accounts belong only to synthetic demonstration data.
+
+| Role | Email | Access |
+| --- | --- | --- |
+| Owner / administrator | `admin@buildtrack.local` | All sites, accounts, projects and analytics |
+| Site manager | `manager@buildtrack.local` | Assigned site, approvals, procurement and inventory |
+| Site engineer | `engineer@buildtrack.local` | Assigned site, attendance, progress and direct purchases |
+| Finance | `finance@buildtrack.local` | Assigned sites, invoices and expenses |
+| Viewer | `viewer@buildtrack.local` | Read-only access to assigned site |
+
+Default demo password: `BuildTrackDemo!2027`
+
+The SQLite demonstration data is created locally on first startup. Public self-registration is disabled; authorized owners create staff accounts and assign project roles.
+
+## Try a complete workflow
+
+1. Log in as an engineer and open **Material requests**. Search common items such as sand or pipes, or add a custom material and unit to the site's catalog.
+2. Create a request with a quantity and reason.
+3. Sign in as the site manager. Approve the request and create a purchase order referencing the request and vendor.
+4. Record a goods receipt. The recognized stock increases exactly by the accepted quantity.
+5. Sign in as finance and match a supplier invoice against the received PO balance and price.
+6. Return as the owner. Check project costs, inventory and performance, or open the executive portfolio.
+7. Open **AI site copilot** and ask, for example, `What is our material spend?`, `Which materials need restocking?` or `Summarize the latest daily progress report.` Inspect each source rather than assuming the answer is correct.
+
+## AI concepts implemented
+
+### Default offline mode
+
+BuildTrack builds an authorized snapshot of the selected site: data-derived summaries, daily progress, material records, risks and document text. Pasted document text is chunked into overlapping windows; the name and revision remain attached to the chunks. BM25-style term matching ranks relevant evidence, and the UI presents source references. Financial totals and risk calculations are deterministic backend logic, not a language-model prediction.
+
+This mode is labeled **Evidence only** because it does not call a generative model.
+
+### Optional model and embedding providers
+
+Copy `.env.example` to a private local `.env`. Default operation needs no configuration.
+
+- **Ollama (local):** set `BT_AI_MODE=ollama`, `BT_CHAT_MODEL` and optionally `BT_EMBED_MODEL` to the names of installed models. `BT_OLLAMA_URL` defaults to a loopback endpoint. Model embeddings and cosine similarity may complement lexical retrieval.
+- **OpenAI-compatible provider:** set `BT_AI_MODE=openai-compatible`, `BT_OPENAI_BASE_URL`, `BT_CHAT_MODEL` and optionally `BT_EMBED_MODEL`. Local loopback endpoints remain local. Hosted HTTPS endpoints are disabled unless `BT_ALLOW_REMOTE_AI=true` and a private `BT_OPENAI_API_KEY` are explicitly configured.
+
+When model generation is enabled, the assistant asks for cited answers based on retrieved evidence. Unknown or missing citations, provider failures and invalid responses fall back to retrieved evidence. Citation checks do not guarantee factual accuracy.
+
+**Validation status:** the default evidence mode and mocked local/compatible provider request contracts are covered by tests. Actual Ollama and hosted model generation, embedding quality and production evaluation have not been verified. Remote providers may receive candidate/source records and questions and may charge fees, so never enable them with confidential data unless appropriate authorization and data-handling requirements are met.
+
+## Tests and verification
+
+```bash
+npm run build
+npm test
+npm run test:ui
+```
+
+The verified local test run passed **16 API/integration tests**, the Vite production build and the Playwright desktop/mobile Chrome smoke test. Tests use separate in-memory SQLite databases, not real project data.
+
+Coverage includes login and access checks, staff account creation, duplicate attendance/material prevention, custom units, site isolation, inventory transactions, material request approval, partial receiving and invoice matching, costs, realtime refresh, document revision validation, copilot retrieval/citations, mocked model contracts and responsive navigation.
+
+On Windows set `CHROMIUM_PATH` to the installed browser executable before `npm run test:ui`, for example:
+
+```powershell
+$env:CHROMIUM_PATH = "$env:ProgramFiles\Google\Chrome\Application\chrome.exe"
+npm.cmd run test:ui
+```
+
+The optional packaged Chromium fallback is intended for compatible Linux environments. See [TEST-REPORT.md](TEST-REPORT.md) for verified scope and limits.
+
+## Repository structure
+
+```text
+src/                  React UI, login, dashboards, catalog and copilot
+server/
+  app.mjs             REST routes, project authorization, business workflows
+  db.mjs              SQLite database and optional MySQL adapter
+  model.mjs           Validation, data records, demo seed
+  copilot.mjs         Evidence corpus, retrieval, provider integration and citations
+tests/                API, catalog, copilot and real browser smoke tests
+docs/preview/         Synthetic test-data screenshots
+.env.example          Example configuration without credentials
+```
+
+## Security, privacy and limitations
+
+- The server listens locally by default. Use only synthetic records in demo mode. Real deployment would require TLS, stronger account lifecycle controls, monitoring, backups, hardened infrastructure, independent security review, and load/concurrency tests.
+- Real credentials, local `.env`, databases, logs, dependency files and build output must not be committed. The included password is a demo-only value. Non-demo setup requires a fresh database and explicitly configured owner credentials and JWT secret.
+- The optional MySQL adapter and optional webhook delivery for tools such as n8n are implemented but were **not verified with a live MySQL server or n8n receiver**.
+- Document/media management stores revisioned URLs, descriptions and optional pasted document text. It does not provide binary file hosting or automatic linked-document downloads.
+- Risk indicators are transparent rule-based signals; not ML forecasts, engineering approval, safety certification or risk probabilities.
+- Financial arithmetic is suitable for the demo, not certified accounting. Real deployments require a broader financial/security review.
+- This is an iteratively developed **AI-assisted portfolio project**. AI assistance was used for implementation, debugging, design, documentation and tests. The project is intended for learning, demonstration and further code review; it does not claim production readiness or unaided authorship.
+
+## Learning focus
+
+Useful concepts to explore in the source: role-based access control, transactional inventory operations, idempotency/duplicate validation, SQL-backed analytics, structured data retrieval, document chunking, optional embedding search, grounded generation with citations, evaluation through integration tests, and responsive application design.
