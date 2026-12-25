@@ -1,0 +1,15 @@
+import React from 'react';
+import ConstructionScene from './ConstructionScene.jsx';
+import {Progress} from './Overview.jsx';
+const number=(v)=>Number(v||0);
+const total=(items,key)=>items.reduce((sum,p)=>sum+number(p[key]),0);
+export default function ExecutiveOverview({projects,money,onOpen}){
+ const budget=total(projects,'budget'),cost=total(projects,'recognized'),materials=total(projects,'materialSpend'),tasks=total(projects,'tasks'),completed=total(projects,'completed');
+ const percent=budget?cost/budget*100:0;
+ return <div className="executive-overview"><section className="site-hero portfolio-hero"><div className="hero-art"><ConstructionScene compact/></div><div className="hero-copy"><div className="hero-kicker"><span className="status-dot"/> PORTFOLIO COMMAND CENTER</div><h2>Every project. One clear view.</h2><p>Compare the construction sites you can access through your assigned role.</p><div className="hero-note"><span>●</span> {projects.length} accessible {projects.length===1?'project':'projects'}</div></div><div className="hero-command portfolio-budget"><span className="panel-eyebrow">TOTAL PORTFOLIO BUDGET</span><strong>{money(budget)}</strong><div className="cost-row"><div><span>Recognized cost</span><b>{money(cost)}</b></div><Progress value={percent} label="Portfolio budget used"/></div></div></section>
+ <div className="section-caption"><div><h2>Portfolio snapshot</h2><p>Aggregated only across authorized sites</p></div><span className="timestamp">ACTUAL RECORDS</span></div>
+ <div className="cards metrics executive-metrics">{[['🏗️','Accessible sites',projects.length],['₹','Recognized cost',money(cost)],['📦','Material spend',money(materials)],['📋','Completed tasks',completed+' / '+tasks]].map(([icon,label,value],i)=><article key={label} className={'metric-card metric-'+i}><div className="metric-top"><span className="metric-icon" aria-hidden="true">{icon}</span><small>{label}</small></div><strong>{value}</strong></article>)}</div>
+ <section className="panel portfolio-panel"><div className="panel-head"><div><span className="panel-eyebrow">PROJECTS</span><h2>Accessible projects</h2><p>Open a site to inspect its detailed progress, inventory and costs.</p></div><span className="metric-icon">📍</span></div>
+ {projects.length?<div className="cards project-grid">{projects.map((p,i)=><article className="project-card" key={p.id}><div className="project-card-top"><span className="project-index">{String(i+1).padStart(2,'0')}</span><span className="project-status">{p.status||'active'}</span></div><b>{p.name}</b><small>📍 {p.location}</small><div className="project-numbers"><span>Recognized cost</span><strong>{money(p.recognized)}</strong></div><Progress value={p.budget?p.recognized/p.budget*100:0} label={'Budget use '+p.name}/><small>of {money(p.budget)} budget · {p.completed}/{p.tasks} tasks</small><div className="project-card-foot"><small>Material spend: {money(p.materialSpend)} · {p.present} present / {p.absent} absent today</small></div><button onClick={()=>onOpen(p.id)}>Open site <span aria-hidden="true">→</span></button></article>)}</div>:<p>No accessible projects yet.</p>}</section></div>
+}
+
